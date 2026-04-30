@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard — Programa de Lealtad</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@400;500;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root {
+  --bg:#0a0a0f;--surface:#111118;--surface2:#18181f;--surface3:#1e1e28;
+  --border:rgba(255,255,255,0.07);--border2:rgba(255,255,255,0.12);
+  --text:#f0efe8;--muted:#8a8a99;--dim:#4a4a5a;
+  --accent:#c8f564;--accent2:#5b8eff;--accent3:#ff6b6b;--accent4:#ffc85a;
+  --teal:#3dd9a4;--pink:#e05aff;
+  --mono:'DM Mono',monospace;--sans:'DM Sans',sans-serif;--display:'Syne',sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:14px;line-height:1.6;min-height:100vh;overflow-x:hidden;}
+body::before{content:'';position:fixed;inset:0;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");pointer-events:none;z-index:0;opacity:0.5;}
+.shell{position:relative;z-index:1;max-width:1400px;margin:0 auto;padding:0 2rem 4rem;}
+
+/* ── LOADER SCREEN ── */
+#loader{position:fixed;inset:0;background:var(--bg);z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2rem;}
+.loader-logo{font-family:var(--display);font-size:2rem;font-weight:800;color:var(--accent);letter-spacing:-0.02em;}
+.loader-sub{font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:0.1em;text-transform:uppercase;}
+.drop-zone{border:2px dashed rgba(200,245,100,0.3);border-radius:20px;padding:3rem 4rem;text-align:center;cursor:pointer;transition:all 0.3s;background:rgba(200,245,100,0.03);}
+.drop-zone:hover,.drop-zone.drag-over{border-color:var(--accent);background:rgba(200,245,100,0.07);}
+.drop-icon{font-size:3rem;margin-bottom:1rem;opacity:0.6;}
+.drop-title{font-family:var(--display);font-size:1.2rem;font-weight:600;margin-bottom:0.5rem;}
+.drop-hint{font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:0.05em;}
+.file-btn{display:inline-block;margin-top:1.5rem;padding:10px 24px;border:1px solid var(--accent);border-radius:100px;font-family:var(--mono);font-size:11px;letter-spacing:0.08em;color:var(--accent);cursor:pointer;background:transparent;transition:all 0.2s;}
+.file-btn:hover{background:var(--accent);color:#0a0a0f;}
+#file-input{display:none;}
+.loader-error{font-family:var(--mono);font-size:11px;color:var(--accent3);background:rgba(255,107,107,0.1);border:1px solid rgba(255,107,107,0.3);border-radius:8px;padding:10px 16px;margin-top:1rem;display:none;}
+.demo-btn{font-family:var(--mono);font-size:11px;color:var(--dim);cursor:pointer;background:none;border:none;margin-top:1rem;text-decoration:underline;text-underline-offset:3px;}
+.demo-btn:hover{color:var(--muted);}
+
+/* ── DASHBOARD (hidden until file loaded) ── */
+#dashboard{display:none;}
+.header{padding:2.5rem 0 2rem;border-bottom:1px solid var(--border);margin-bottom:2rem;display:flex;align-items:flex-end;justify-content:space-between;gap:2rem;flex-wrap:wrap;}
+.eyebrow{font-family:var(--mono);font-size:10px;letter-spacing:0.2em;color:var(--accent);text-transform:uppercase;margin-bottom:0.5rem;}
+.title{font-family:var(--display);font-size:clamp(2rem,4vw,3.5rem);font-weight:800;line-height:1;letter-spacing:-0.02em;}
+.title span{color:var(--accent);}
+.header-meta{text-align:right;}
+.period{font-family:var(--mono);font-size:11px;color:var(--muted);margin-bottom:0.25rem;}
+.reload-btn{display:inline-flex;align-items:center;gap:6px;background:rgba(200,245,100,0.08);border:1px solid rgba(200,245,100,0.2);color:var(--accent);font-family:var(--mono);font-size:11px;padding:7px 16px;border-radius:100px;cursor:pointer;margin-top:0.5rem;transition:all 0.2s;}
+.reload-btn:hover{background:rgba(200,245,100,0.15);}
+.roi-badge{display:inline-flex;align-items:center;gap:6px;background:rgba(200,245,100,0.12);border:1px solid rgba(200,245,100,0.25);color:var(--accent);font-family:var(--mono);font-size:11px;padding:6px 14px;border-radius:100px;margin-top:0.5rem;}
+.roi-badge strong{font-size:16px;font-weight:500;}
+
+/* ── STATUS BAR ── */
+.status-bar{display:flex;gap:12px;align-items:center;margin-bottom:1.5rem;padding:10px 16px;background:var(--surface);border:1px solid var(--border);border-radius:10px;flex-wrap:wrap;}
+.status-item{font-family:var(--mono);font-size:10px;color:var(--muted);display:flex;align-items:center;gap:6px;}
+.status-dot{width:6px;height:6px;border-radius:50%;background:var(--accent);}
+.status-dot.warn{background:var(--accent4);}
+
+/* ── KPIs ── */
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:1px;background:var(--border);border:1px solid var(--border);border-radius:16px;overflow:hidden;margin-bottom:2rem;}
+.kpi{background:var(--surface);padding:1.5rem 1.25rem;position:relative;overflow:hidden;transition:background 0.2s;}
+.kpi:hover{background:var(--surface2);}
+.kpi::after{content:'';position:absolute;bottom:0;left:0;right:0;height:2px;background:var(--accent-color,transparent);opacity:0.6;}
+.kpi.green{--accent-color:var(--accent)}.kpi.blue{--accent-color:var(--accent2)}.kpi.red{--accent-color:var(--accent3)}.kpi.yellow{--accent-color:var(--accent4)}.kpi.teal{--accent-color:var(--teal)}.kpi.pink{--accent-color:var(--pink)}
+.kpi-label{font-family:var(--mono);font-size:10px;letter-spacing:0.1em;color:var(--muted);text-transform:uppercase;margin-bottom:0.75rem;}
+.kpi-value{font-family:var(--display);font-size:2rem;font-weight:700;line-height:1;color:var(--text);margin-bottom:0.4rem;}
+.kpi-sub{font-family:var(--mono);font-size:10px;color:var(--muted);}
+.kpi-sub.up{color:var(--accent)}.kpi-sub.down{color:var(--accent3)}
+
+/* ── TABS ── */
+.tabs{display:flex;gap:4px;margin-bottom:2rem;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:4px;overflow-x:auto;}
+.tab-btn{font-family:var(--mono);font-size:11px;letter-spacing:0.05em;text-transform:uppercase;padding:8px 18px;border:none;background:transparent;color:var(--muted);cursor:pointer;border-radius:8px;white-space:nowrap;transition:all 0.2s;}
+.tab-btn:hover{color:var(--text);background:var(--surface2);}
+.tab-btn.active{background:var(--accent);color:#0a0a0f;font-weight:500;}
+.panel{display:none;}.panel.active{display:block;}
+
+/* ── CARDS ── */
+.chart-grid{display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;margin-bottom:1.5rem;}
+.chart-grid.full{grid-template-columns:1fr;}.chart-grid.thirds{grid-template-columns:2fr 1fr;}
+@media(max-width:900px){.chart-grid,.chart-grid.thirds{grid-template-columns:1fr;}}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:1.5rem;position:relative;overflow:hidden;}
+.card-accent-line{position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,var(--line-color,var(--accent)) 0%,transparent 70%);}
+.card.line-green{--line-color:var(--accent)}.card.line-blue{--line-color:var(--accent2)}.card.line-teal{--line-color:var(--teal)}.card.line-yellow{--line-color:var(--accent4)}.card.line-pink{--line-color:var(--pink)}
+.card-header{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:1.25rem;gap:1rem;}
+.card-title{font-family:var(--display);font-size:15px;font-weight:600;color:var(--text);line-height:1.3;}
+.card-badge{font-family:var(--mono);font-size:9px;padding:4px 8px;border-radius:100px;letter-spacing:0.1em;text-transform:uppercase;white-space:nowrap;}
+.badge-green{background:rgba(200,245,100,0.12);color:var(--accent);border:1px solid rgba(200,245,100,0.2);}
+.badge-blue{background:rgba(91,142,255,0.12);color:var(--accent2);border:1px solid rgba(91,142,255,0.2);}
+.badge-teal{background:rgba(61,217,164,0.12);color:var(--teal);border:1px solid rgba(61,217,164,0.2);}
+.badge-yellow{background:rgba(255,200,90,0.12);color:var(--accent4);border:1px solid rgba(255,200,90,0.2);}
+.badge-red{background:rgba(255,107,107,0.12);color:var(--accent3);border:1px solid rgba(255,107,107,0.2);}
+.legend{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:1rem;}
+.legend-item{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:10px;color:var(--muted);}
+.legend-dot{width:8px;height:8px;border-radius:2px;flex-shrink:0;}
+
+/* ── BAR CHART ── */
+.bar-row{margin-bottom:10px;}
+.bar-meta{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px;}
+.bar-name{font-size:12px;color:var(--text);}
+.bar-num{font-family:var(--mono);font-size:11px;color:var(--muted);}
+.bar-track{background:var(--surface3);border-radius:4px;height:6px;overflow:hidden;}
+.bar-fill{height:100%;border-radius:4px;}
+
+/* ── INSIGHTS ── */
+.insight-grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1.5rem;}
+@media(max-width:700px){.insight-grid{grid-template-columns:1fr;}}
+.insight{padding:1.25rem;border-radius:12px;border:1px solid var(--border);background:var(--surface);position:relative;overflow:hidden;}
+.insight::before{content:'';position:absolute;top:0;left:0;width:3px;height:100%;background:var(--i-color,var(--accent));}
+.insight.i-green{--i-color:var(--accent)}.insight.i-blue{--i-color:var(--accent2)}.insight.i-yellow{--i-color:var(--accent4)}.insight.i-red{--i-color:var(--accent3)}.insight.i-teal{--i-color:var(--teal)}.insight.i-pink{--i-color:var(--pink)}
+.insight-icon{font-size:20px;margin-bottom:0.5rem;}
+.insight-title{font-family:var(--display);font-size:13px;font-weight:600;color:var(--text);margin-bottom:0.4rem;}
+.insight-body{font-size:12px;color:var(--muted);line-height:1.6;}
+.insight-metric{font-family:var(--mono);font-size:18px;font-weight:500;color:var(--i-color,var(--accent));margin-top:0.5rem;}
+
+/* ── FORECAST ── */
+.scenario-bar{display:flex;align-items:center;gap:12px;margin-bottom:1.5rem;flex-wrap:wrap;}
+.scenario-label{font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:0.05em;}
+.scenario-btn{font-family:var(--mono);font-size:10px;letter-spacing:0.08em;text-transform:uppercase;padding:6px 14px;border:1px solid var(--border2);background:transparent;color:var(--muted);cursor:pointer;border-radius:100px;transition:all 0.2s;}
+.scenario-btn:hover{color:var(--text);border-color:var(--muted);}
+.scenario-btn.active{background:var(--accent);color:#0a0a0f;border-color:var(--accent);font-weight:500;}
+.scenario-btn.s-blue.active{background:var(--accent2);border-color:var(--accent2);}
+.scenario-btn.s-teal.active{background:var(--teal);border-color:var(--teal);}
+.forecast-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin-bottom:1.5rem;}
+@media(max-width:700px){.forecast-kpis{grid-template-columns:1fr 1fr;}}
+.f-kpi{background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:1rem 1.25rem;}
+.f-kpi-period{font-family:var(--mono);font-size:9px;letter-spacing:0.1em;color:var(--accent);text-transform:uppercase;margin-bottom:4px;}
+.f-kpi-label{font-size:11px;color:var(--muted);margin-bottom:6px;}
+.f-kpi-value{font-family:var(--display);font-size:1.6rem;font-weight:700;color:var(--text);}
+
+/* ── FOOTER ── */
+.footer{border-top:1px solid var(--border);padding-top:1.5rem;margin-top:3rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;}
+.footer-note{font-family:var(--mono);font-size:10px;color:var(--dim);}
+</style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════════════
+     LOADER / FILE PICKER
+══════════════════════════════════════════════════ -->
+<div id="loader">
+  <div>
+    <div class="loader-logo">Loyalty Dashboard</div>
+    <div class="loader-sub" style="text-align:center;margin-top:4px;">Programa de Lealtad — Análisis Estratégico</div>
+  </div>
+  <div class="drop-zone" id="drop-zone">
+    <div class="drop-icon">📊</div>
+    <div class="drop-title">Arrastrá el archivo Excel aquí</div>
+    <div class="drop-hint">loyalty_datos.xlsx</div>
+    <label class="file-btn" for="file-input">Seleccionar archivo</label>
+    <input type="file" id="file-input" accept=".xlsx,.xls">
+  </div>
+  <div class="loader-error" id="loader-error"></div>
+  <button class="demo-btn" id="demo-btn">Ver con datos de ejemplo (sin cargar archivo)</button>
+</div>
+
+<!-- ══════════════════════════════════════════════════
+     DASHBOARD
+══════════════════════════════════════════════════ -->
+<div id="dashboard">
+<div class="shell">
+
+  <header class="header">
+    <div>
+      <div class="eyebrow">Análisis de recompensas</div>
+      <h1 class="title">Programa de <span>Lealtad</span></h1>
+    </div>
+    <div class="header-meta">
+      <div class="period" id="header-period">Cargando...</div>
+      <div class="roi-badge"><strong id="kpi-roi">—</strong>&nbsp;por cada Q1 invertido</div>
+      <button class="reload-btn" onclick="showLoader()">↩ Cargar nuevo archivo</button>
+    </div>
+  </header>
+
+  <div class="status-bar">
+    <div class="status-item"><span class="status-dot"></span><span id="status-meses">— meses cargados</span></div>
+    <div class="status-item"><span class="status-dot"></span><span id="status-ultimo">Último mes: —</span></div>
+    <div class="status-item"><span class="status-dot warn"></span><span id="status-archivo">Archivo: —</span></div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi green"><div class="kpi-label">Base total (último mes)</div><div class="kpi-value" id="kv-base">—</div><div class="kpi-sub up" id="ks-base">—</div></div>
+    <div class="kpi blue"><div class="kpi-label">Base activa</div><div class="kpi-value" id="kv-activa">—</div><div class="kpi-sub" id="ks-activa">—</div></div>
+    <div class="kpi yellow"><div class="kpi-label">Canjes (último mes)</div><div class="kpi-value" id="kv-canjes">—</div><div class="kpi-sub up" id="ks-canjes">—</div></div>
+    <div class="kpi teal"><div class="kpi-label">Venta loyalty</div><div class="kpi-value" id="kv-venta">—</div><div class="kpi-sub" id="ks-venta">—</div></div>
+    <div class="kpi pink"><div class="kpi-label">Burn-to-earn ratio</div><div class="kpi-value" id="kv-burn">—</div><div class="kpi-sub up" id="ks-burn">—</div></div>
+    <div class="kpi red"><div class="kpi-label">Costo / venta loyalty</div><div class="kpi-value" id="kv-costo">—</div><div class="kpi-sub" id="ks-costo">—</div></div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-panel="p-crecimiento">Crecimiento base</button>
+    <button class="tab-btn" data-panel="p-canjes">Productos & canjes</button>
+    <button class="tab-btn" data-panel="p-venta">Venta & transacciones</button>
+    <button class="tab-btn" data-panel="p-forecast">Proyección 3 y 6 meses</button>
+    <button class="tab-btn" data-panel="p-conclusiones">Conclusiones clave</button>
+  </div>
+
+  <!-- PANEL CRECIMIENTO -->
+  <div class="panel active" id="p-crecimiento">
+    <div class="chart-grid full">
+      <div class="card line-green"><div class="card-accent-line"></div>
+        <div class="card-header"><div class="card-title">Base total, activa y canjes — evolución mensual</div><span class="card-badge badge-green" id="badge-crecimiento">cargando...</span></div>
+        <div class="legend">
+          <div class="legend-item"><span class="legend-dot" style="background:#c8f564;"></span>Base total</div>
+          <div class="legend-item"><span class="legend-dot" style="background:#5b8eff;"></span>Base activa</div>
+          <div class="legend-item"><span class="legend-dot" style="background:#ffc85a;"></span>Canjes (eje der.)</div>
+        </div>
+        <div style="position:relative;height:320px;"><canvas id="c-base" role="img" aria-label="Evolución de base total, activa y canjes"></canvas></div>
+      </div>
+    </div>
+    <div class="chart-grid">
+      <div class="card line-pink"><div class="card-accent-line"></div>
+        <div class="card-header"><div class="card-title">% miembros activos sobre base total</div><span class="card-badge badge-red">Tendencia a la baja</span></div>
+        <div style="position:relative;height:220px;"><canvas id="c-activos" role="img" aria-label="Porcentaje activos"></canvas></div>
+      </div>
+      <div class="card line-teal"><div class="card-accent-line"></div>
+        <div class="card-header"><div class="card-title">Burn-to-earn ratio & tasa de redención</div><span class="card-badge badge-teal">Ambos en alza</span></div>
+        <div style="position:relative;height:220px;"><canvas id="c-burn" role="img" aria-label="Burn to earn y tasa redención"></canvas></div>
+      </div>
+    </div>
+    <div class="chart-grid">
+      <div class="card line-blue"><div class="card-accent-line"></div>
+        <div class="card-header"><div class="card-title">Puntos emitidos vs canjeados</div><span class="card-badge badge-blue" id="badge-saldo">Saldo pendiente</span></div>
+        <div style="position:relative;height:220px;"><canvas id="c-puntos" role="img" aria-label="Puntos emitidos vs canjeados"></canvas></div>
+      </div>
+      <div class="card line-yellow"><div class="card-accent-line"></div>
+        <div class="card-header"><div class="card-title">Ticket promedio — cadena vs loyalty</div><span class="card-badge badge-yellow">Oportunidad de upsell</span></div>
+        <div style="position:relative;height:220px;"><canvas id="c-ticket" role="img" aria-label="Ticket promedio cadena vs loyalty"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PANEL CANJES -->
+  <div class="panel" id="p-canjes">
+    <div class="chart-grid full">
+      <div class="card line-green"><div class="card-accent-line"></div>
+        <div class="card-header"><div class="card-title">Ranking de productos más canjeados (acumulado)</div><span class="card-badge badge-green" id="badge-total-canjes">— canjes totales</span></div>
+        <div id="bars-productos"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PANEL VENTA -->
+  <div class="panel" id="p-venta">
+    <div class="chart-grid full">
+      <div class="card line-teal"><div class="card-accent-line"></div>
+        <div class="card-header"><div class="card-title">Venta total cadena vs venta loyalty</div><span class="card-badge badge-teal" id="badge-pct-venta">% loyalty</span></div>
+        <div class="legend">
+          <div class="legend-item"><span class="legend-dot" style="background:#4a4a5a;"></span>Cadena total</div>
+          <div class="legend-item"><span class="legend-dot" style="background:#3dd9a4;"></span>Loyalty</div>
+        </div>
+        <div style="position:relative;height:280px;"><canvas id="c-venta" role="img" aria-label="Venta cadena vs loyalty"></canvas></div>
+      </div>
+    </div>
+    <div class="chart-grid">
+      <div class="card line-blue"><div class="card-accent-line"></div>
+        <div class="card-header"><div class="card-title">% loyalty en venta y transacciones</div><span class="card-badge badge-blue">Crecimiento sostenido</span></div>
+        <div style="position:relative;height:220px;"><canvas id="c-pct" role="img" aria-label="% loyalty en venta y tx"></canvas></div>
+      </div>
+      <div class="card line-pink"><div class="card-accent-line"></div>
+        <div class="card-header"><div class="card-title">Transacciones cadena vs loyalty</div><span class="card-badge badge-teal" id="badge-tx-growth">crecimiento tx</span></div>
+        <div style="position:relative;height:220px;"><canvas id="c-tx" role="img" aria-label="Transacciones"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PANEL FORECAST -->
+  <div class="panel" id="p-forecast">
+    <div class="scenario-bar">
+      <span class="scenario-label">Escenario:</span>
+      <button class="scenario-btn active" data-scenario="base">Base (tasa histórica)</button>
+      <button class="scenario-btn s-blue" data-scenario="conservador">Conservador (8%)</button>
+      <button class="scenario-btn s-teal" data-scenario="optimista">Optimista (20%)</button>
+    </div>
+    <div class="forecast-kpis" id="forecast-kpis"></div>
+    <div class="chart-grid full">
+      <div class="card line-green"><div class="card-accent-line"></div>
+        <div class="card-header"><div class="card-title">Proyección base total y canjes — próximos 6 meses</div><span class="card-badge badge-green" id="scenario-badge">Escenario base</span></div>
+        <div class="legend">
+          <div class="legend-item"><span class="legend-dot" style="background:#c8f564;"></span>Real</div>
+          <div class="legend-item"><span class="legend-dot" style="background:rgba(200,245,100,0.4);border:1px dashed #c8f564;"></span>Proyectado</div>
+          <div class="legend-item"><span class="legend-dot" style="background:#ffc85a;"></span>Canjes reales</div>
+          <div class="legend-item"><span class="legend-dot" style="background:rgba(255,200,90,0.4);border:1px dashed #ffc85a;"></span>Canjes proyect.</div>
+        </div>
+        <div style="position:relative;height:300px;"><canvas id="c-forecast" role="img" aria-label="Proyección"></canvas></div>
+      </div>
+    </div>
+    <div class="chart-grid">
+      <div class="card line-teal"><div class="card-accent-line"></div>
+        <div class="card-header"><div class="card-title">% loyalty sobre venta cadena — proyectado</div><span class="card-badge badge-teal">Meta: superar 35%</span></div>
+        <div style="position:relative;height:220px;"><canvas id="c-forecast-pct" role="img" aria-label="% loyalty proyectado"></canvas></div>
+      </div>
+      <div class="card line-blue"><div class="card-accent-line"></div>
+        <div class="card-header"><div class="card-title">Costo estimado del programa — por mes</div><span class="card-badge badge-blue">Eficiencia mantenida</span></div>
+        <div style="position:relative;height:220px;"><canvas id="c-forecast-costo" role="img" aria-label="Costo proyectado"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PANEL CONCLUSIONES -->
+  <div class="panel" id="p-conclusiones">
+    <div class="insight-grid" id="insights-container"></div>
+  </div>
+
+  <footer class="footer">
+    <div class="footer-note" id="footer-note">Datos cargados desde loyalty_datos.xlsx</div>
+    <div class="footer-note">Programa de Lealtad — Dashboard Estratégico</div>
+  </footer>
+
+</div><!-- /shell -->
+</div><!-- /dashboard -->
+
+<script>
+// ══════════════════════════════════════
+// GLOBALS
+// ══════════════════════════════════════
+let D = {};  // parsed data
+let charts = {};
+const COSTO_POR_CANJE = 5.7581228328504253;
+const gc = '#1e1e28', tc = '#8a8a99';
+
+// ══════════════════════════════════════
+// EXCEL PARSING
+// ══════════════════════════════════════
+function parseExcel(buffer, filename) {
+  try {
+    const wb = XLSX.read(buffer, {type:'array'});
+    const sheet = wb.Sheets['📥 DATOS MENSUALES'];
+    if (!sheet) throw new Error('No se encontró la hoja "📥 DATOS MENSUALES". Verificá que el archivo sea el correcto.');
+    const rows = XLSX.utils.sheet_to_json(sheet, {header:1, defval:null});
+    // Find header row (row index 1, 0-based)
+    // Data starts at row index 3 (row 4 in Excel)
+    const data = [];
+    for (let i = 3; i < rows.length; i++) {
+      const row = rows[i];
+      if (!row || !row[1] || row[4] == null) continue; // skip empty
+      const mes = row[1];
+      const base = parseNum(row[4]);
+      if (!base) continue;
+      data.push({
+        mes: String(mes),
+        año: parseNum(row[2]),
+        periodo: row[3] || `${mes} ${row[2]}`,
+        baseTotal: base,
+        baseActiva: parseNum(row[5]),
+        pctActivos: parseNum(row[6]),
+        canjes: parseNum(row[7]),
+        costoCanjes: parseNum(row[8]),
+        ptsEmitidos: parseNum(row[9]),
+        ptsCanjeados: parseNum(row[10]),
+        saldoWallets: parseNum(row[11]),
+        tasaRedencion: parseNum(row[12]),
+        ventaCadena: parseNum(row[13]),
+        ventaLoyalty: parseNum(row[14]),
+        pctVentaLoyalty: parseNum(row[15]),
+        txCadena: parseNum(row[17]),
+        txLoyalty: parseNum(row[18]),
+        burnEarn: parseNum(row[20]),
+        tpCadena: parseNum(row[21]),
+        tpLoyalty: parseNum(row[22]),
+      });
+    }
+    if (data.length === 0) throw new Error('No se encontraron datos en la hoja. Asegurate de que hay filas con información.');
+
+    // Also try to read product sheet
+    const prodSheet = wb.Sheets['📦 CANJES PRODUCTOS'];
+    let productos = [];
+    if (prodSheet) {
+      const prows = XLSX.utils.sheet_to_json(prodSheet, {header:1, defval:null});
+      for (let i = 2; i < prows.length - 1; i++) {
+        const r = prows[i];
+        if (!r || !r[1] || r[1] === 'TOTAL CANJES DEL MES') continue;
+        const nombre = r[1];
+        const costoUnit = parseNum(r[2]) || 0;
+        const canjesArr = [];
+        for (let c = 4; c <= 4 + data.length - 1; c++) canjesArr.push(parseNum(r[c]) || 0);
+        const total = canjesArr.reduce((a,b)=>a+b,0);
+        if (total > 0) productos.push({nombre, costoUnit, canjes: canjesArr, total});
+      }
+      productos.sort((a,b)=>b.total-a.total);
+    }
+
+    return { meses: data, productos, filename };
+  } catch(e) {
+    throw e;
+  }
+}
+
+function parseNum(v) {
+  if (v == null || v === '') return null;
+  if (typeof v === 'number') return v;
+  const n = parseFloat(String(v).replace(/[^0-9.\-]/g,''));
+  return isNaN(n) ? null : n;
+}
+
+// ══════════════════════════════════════
+// FILE LOADING
+// ══════════════════════════════════════
+function showLoader() {
+  document.getElementById('dashboard').style.display = 'none';
+  document.getElementById('loader').style.display = 'flex';
+  document.getElementById('loader-error').style.display = 'none';
+}
+
+function showError(msg) {
+  const el = document.getElementById('loader-error');
+  el.textContent = '⚠ ' + msg;
+  el.style.display = 'block';
+}
+
+function loadFile(file) {
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const parsed = parseExcel(new Uint8Array(e.target.result), file.name);
+      D = parsed;
+      renderDashboard();
+    } catch(err) {
+      showError(err.message);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+document.getElementById('file-input').addEventListener('change', e => {
+  if (e.target.files[0]) loadFile(e.target.files[0]);
+});
+
+const dz = document.getElementById('drop-zone');
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag-over'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('drag-over'));
+dz.addEventListener('drop', e => {
+  e.preventDefault(); dz.classList.remove('drag-over');
+  if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+});
+
+document.getElementById('demo-btn').addEventListener('click', () => {
+  D = getDemoData();
+  renderDashboard();
+});
+
+function getDemoData() {
+  const meses = [
+    {mes:'Ago',año:2025,periodo:'Ago 2025',baseTotal:28729,baseActiva:12203,pctActivos:0.4248,canjes:1287,costoCanjes:7410,ptsEmitidos:4778367,ptsCanjeados:319400,saldoWallets:4718361,tasaRedencion:0.0677,ventaCadena:24526274,ventaLoyalty:2353615,pctVentaLoyalty:0.0960,txCadena:429511,txLoyalty:44203,burnEarn:0.0668,tpCadena:57,tpLoyalty:53.2},
+    {mes:'Sep',año:2025,periodo:'Sep 2025',baseTotal:43439,baseActiva:17189,pctActivos:0.3957,canjes:3463,costoCanjes:19941,ptsEmitidos:3907998,ptsCanjeados:873800,saldoWallets:7752559,tasaRedencion:0.1127,ventaCadena:22802912,ventaLoyalty:3364032,pctVentaLoyalty:0.1475,txCadena:405165,txLoyalty:63705,burnEarn:0.2236,tpCadena:56.3,tpLoyalty:52.8},
+    {mes:'Oct',año:2025,periodo:'Oct 2025',baseTotal:57431,baseActiva:22793,pctActivos:0.3969,canjes:5340,costoCanjes:30740,ptsEmitidos:5140637,ptsCanjeados:1347350,saldoWallets:11545846,tasaRedencion:0.1167,ventaCadena:23631911,ventaLoyalty:4604400,pctVentaLoyalty:0.1948,txCadena:430206,txLoyalty:81919,burnEarn:0.2621,tpCadena:54.9,tpLoyalty:56.2},
+    {mes:'Nov',año:2025,periodo:'Nov 2025',baseTotal:69243,baseActiva:26393,pctActivos:0.3812,canjes:7298,costoCanjes:42024,ptsEmitidos:5967219,ptsCanjeados:1816700,saldoWallets:15696365,tasaRedencion:0.1157,ventaCadena:24621651,ventaLoyalty:5369757,pctVentaLoyalty:0.2181,txCadena:431859,txLoyalty:93997,burnEarn:0.3044,tpCadena:57,tpLoyalty:57},
+    {mes:'Dic',año:2025,periodo:'Dic 2025',baseTotal:79378,baseActiva:28637,pctActivos:0.3608,canjes:8676,costoCanjes:49966,ptsEmitidos:6077124,ptsCanjeados:2190300,saldoWallets:19583189,tasaRedencion:0.1118,ventaCadena:25046175,ventaLoyalty:5404677,pctVentaLoyalty:0.2158,txCadena:425875,txLoyalty:94803,burnEarn:0.3604,tpCadena:58.8,tpLoyalty:57},
+    {mes:'Ene',año:2026,periodo:'Ene 2026',baseTotal:90232,baseActiva:31393,pctActivos:0.3479,canjes:11451,costoCanjes:65952,ptsEmitidos:6721529,ptsCanjeados:2876800,saldoWallets:23427918,tasaRedencion:0.1228,ventaCadena:23359253,ventaLoyalty:6064032,pctVentaLoyalty:0.2596,txCadena:419791,txLoyalty:102890,burnEarn:0.4280,tpCadena:55.6,tpLoyalty:58.9},
+    {mes:'Feb',año:2026,periodo:'Feb 2026',baseTotal:100301,baseActiva:34729,pctActivos:0.3462,canjes:11507,costoCanjes:66274,ptsEmitidos:6546888,ptsCanjeados:2933800,saldoWallets:27041006,tasaRedencion:0.1085,ventaCadena:22028557,ventaLoyalty:5851997,pctVentaLoyalty:0.2657,txCadena:404765,txLoyalty:109612,burnEarn:0.4481,tpCadena:54.4,tpLoyalty:53},
+    {mes:'Mar',año:2026,periodo:'Mar 2026',baseTotal:114255,baseActiva:39159,pctActivos:0.3427,canjes:14362,costoCanjes:82718,ptsEmitidos:7699402,ptsCanjeados:3692750,saldoWallets:31047658,tasaRedencion:0.1189,ventaCadena:24400615,ventaLoyalty:6862600,pctVentaLoyalty:0.2812,txCadena:442695,txLoyalty:127133,burnEarn:0.4796,tpCadena:55.1,tpLoyalty:53.9},
+  ];
+  const productos = [
+    {nombre:'Cappuccino',total:16614,canjes:[246+99,629+296,986+454,1365+675,1490+821,1957+1136,1909+1091,2247+1213],costoUnit:5.86},
+    {nombre:'Café Latte',total:13334,canjes:[201+111,498+289,722+396,962+580,1064+744,1447+976,1434+928,1773+1209],costoUnit:5.89},
+    {nombre:'Guatemalteco',total:7256,canjes:[111+37,285+99,431+155,590+236,726+302,848+405,917+450,1138+526],costoUnit:2.92},
+    {nombre:'Iced Latte',total:6726,canjes:[91+90,280+169,355+270,380+305,396+372,597+443,610+503,975+791],costoUnit:6.01},
+    {nombre:'Chocomaniaco',total:4400,canjes:[34+27,115+88,245+124,303+213,359+271,460+330,463+362,570+436],costoUnit:7.78},
+    {nombre:'Caramel Frappé',total:3319,canjes:[0,0,132+88,214+149,289+224,302+385,343+290,533+370],costoUnit:6.59},
+    {nombre:'Caramel Macchiato',total:3021,canjes:[34+12,82+77,132+86,198+147,211+179,360+262,332+277,352+280],costoUnit:7.44},
+    {nombre:'Mocca Frappé',total:2705,canjes:[44+23,88+72,136+90,190+107,225+129,261+182,259+190,395+314],costoUnit:6.54},
+    {nombre:'Latte Mocca',total:2401,canjes:[25+14,97+52,135+83,169+99,194+136,281+169,290+204,279+174],costoUnit:8.00},
+    {nombre:'Bianca Mocca Frappé',total:1855,canjes:[31+18,68+57,99+64,106+92,139+114,189+120,181+134,254+189],costoUnit:6.59},
+    {nombre:'Latte Bianca Mocca',total:1296,canjes:[22+9,75+37,79+58,110+76,127+97,174+129,174+129,191+133],costoUnit:5.20},
+    {nombre:'Café de la casa',total:232,canjes:[8,10,20,32,67,38,37,20],costoUnit:2.93},
+  ];
+  return { meses, productos, filename: 'Datos de ejemplo' };
+}
+
+// ══════════════════════════════════════
+// RENDER DASHBOARD
+// ══════════════════════════════════════
+function renderDashboard() {
+  document.getElementById('loader').style.display = 'none';
+  document.getElementById('dashboard').style.display = 'block';
+
+  const m = D.meses;
+  const last = m[m.length-1];
+  const prev = m[m.length-2] || last;
+  const labels = m.map(r=>r.mes);
+
+  // Header
+  document.getElementById('header-period').textContent = `${m[0].periodo} — ${last.periodo}`;
+  document.getElementById('status-meses').textContent = `${m.length} meses cargados`;
+  document.getElementById('status-ultimo').textContent = `Último mes: ${last.periodo}`;
+  document.getElementById('status-archivo').textContent = `Archivo: ${D.filename}`;
+  document.getElementById('footer-note').textContent = `Datos cargados desde: ${D.filename} · ${m.length} meses`;
+
+  // ROI
+  const roi = last.ventaLoyalty && last.costoCanjes ? Math.round(last.ventaLoyalty / last.costoCanjes) : 83;
+  document.getElementById('kpi-roi').textContent = `Q${roi}`;
+  document.getElementById('badge-crecimiento').textContent = `+${pct(m[0].baseTotal, last.baseTotal)}x base desde ${m[0].mes}`;
+
+  // KPIs
+  document.getElementById('kv-base').textContent = fmt(last.baseTotal);
+  const varBase = last.baseTotal && prev.baseTotal ? ((last.baseTotal-prev.baseTotal)/prev.baseTotal*100).toFixed(1) : '—';
+  document.getElementById('ks-base').textContent = `▲ ${varBase}% vs ${prev.mes}`;
+
+  document.getElementById('kv-activa').textContent = fmt(last.baseActiva);
+  document.getElementById('ks-activa').textContent = `${(last.pctActivos*100).toFixed(1)}% de la base total`;
+
+  document.getElementById('kv-canjes').textContent = fmt(last.canjes);
+  const varC = last.canjes && prev.canjes ? ((last.canjes-prev.canjes)/prev.canjes*100).toFixed(1) : '—';
+  document.getElementById('ks-canjes').textContent = `▲ ${varC}% vs ${prev.mes}`;
+
+  document.getElementById('kv-venta').textContent = `Q${(last.ventaLoyalty/1000000).toFixed(2)}M`;
+  document.getElementById('ks-venta').textContent = `${(last.pctVentaLoyalty*100).toFixed(1)}% de venta cadena`;
+
+  document.getElementById('kv-burn').textContent = last.burnEarn ? last.burnEarn.toFixed(2) : '—';
+  document.getElementById('ks-burn').textContent = `▲ desde ${m[0].burnEarn ? m[0].burnEarn.toFixed(2) : '—'} en ${m[0].mes}`;
+
+  const costoPct = last.ventaLoyalty && last.costoCanjes ? (last.costoCanjes/last.ventaLoyalty*100).toFixed(1) : '1.2';
+  document.getElementById('kv-costo').textContent = `${costoPct}%`;
+  document.getElementById('ks-costo').textContent = `Costo total del programa`;
+
+  document.getElementById('badge-saldo').textContent = `Saldo Q${(last.saldoWallets/1000000).toFixed(1)}M pendiente`;
+  document.getElementById('badge-pct-venta').textContent = `Loyalty: ${(m[0].pctVentaLoyalty*100).toFixed(1)}% → ${(last.pctVentaLoyalty*100).toFixed(1)}%`;
+  const txGrowth = last.txLoyalty && m[0].txLoyalty ? (last.txLoyalty/m[0].txLoyalty).toFixed(2) : '—';
+  document.getElementById('badge-tx-growth').textContent = `+${txGrowth}x desde inicio`;
+
+  // Charts
+  destroyAll();
+  buildBaseChart(m, labels);
+  buildActivosChart(m, labels);
+  buildBurnChart(m, labels);
+  buildPuntosChart(m, labels);
+  buildTicketChart(m, labels);
+  buildVentaChart(m, labels);
+  buildPctChart(m, labels);
+  buildTxChart(m, labels);
+  buildProductBars();
+  buildForecast('base');
+  buildInsights(m);
+}
+
+function fmt(n) { return n ? Math.round(n).toLocaleString('es') : '—'; }
+function pct(a,b) { return a&&b ? (b/a).toFixed(2) : '—'; }
+
+function destroyAll() {
+  Object.values(charts).forEach(c => { try { c.destroy(); } catch(e) {} });
+  charts = {};
+}
+
+const baseOpts = {
+  responsive:true, maintainAspectRatio:false,
+  plugins:{ legend:{display:false}, tooltip:{mode:'index',intersect:false,backgroundColor:'#18181f',borderColor:'rgba(255,255,255,0.1)',borderWidth:1,titleFont:{family:'DM Mono',size:11},bodyFont:{family:'DM Mono',size:11},padding:10} },
+  scales:{ x:{grid:{color:gc},ticks:{color:tc,font:{family:'DM Mono',size:10}}}, y:{grid:{color:gc},ticks:{color:tc,font:{family:'DM Mono',size:10},callback:v=>v.toLocaleString('es')}} }
+};
+
+function mk(id, type, data, opts) {
+  const ctx = document.getElementById(id);
+  if (!ctx) return;
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart(ctx, {type, data, options: opts});
+  return charts[id];
+}
+
+function buildBaseChart(m, labels) {
+  mk('c-base','bar',{labels,datasets:[
+    {label:'Base total',data:m.map(r=>r.baseTotal),backgroundColor:'rgba(200,245,100,0.15)',borderColor:'#c8f564',borderWidth:1.5},
+    {label:'Base activa',data:m.map(r=>r.baseActiva),backgroundColor:'rgba(91,142,255,0.15)',borderColor:'#5b8eff',borderWidth:1.5},
+    {label:'Canjes',data:m.map(r=>r.canjes),type:'line',borderColor:'#ffc85a',borderDash:[4,3],pointRadius:5,pointBackgroundColor:'#ffc85a',fill:false,yAxisID:'y2',tension:0.3}
+  ]},{...baseOpts,scales:{...baseOpts.scales,y2:{position:'right',grid:{drawOnChartArea:false},ticks:{color:'#ffc85a',font:{family:'DM Mono',size:10},callback:v=>v.toLocaleString('es')}}}});
+}
+
+function buildActivosChart(m, labels) {
+  mk('c-activos','line',{labels,datasets:[
+    {label:'% activos',data:m.map(r=>+(r.pctActivos*100).toFixed(1)),borderColor:'#e05aff',backgroundColor:'rgba(224,90,255,0.08)',fill:true,tension:0.4,pointRadius:5,pointBackgroundColor:'#e05aff'}
+  ]},{...baseOpts,scales:{...baseOpts.scales,y:{...baseOpts.scales.y,ticks:{...baseOpts.scales.y.ticks,callback:v=>v+'%'},min:20,max:55}}});
+}
+
+function buildBurnChart(m, labels) {
+  mk('c-burn','line',{labels,datasets:[
+    {label:'Burn-to-earn',data:m.map(r=>r.burnEarn?(r.burnEarn*100).toFixed(1):null),borderColor:'#3dd9a4',backgroundColor:'rgba(61,217,164,0.08)',fill:true,tension:0.4,pointRadius:5,pointBackgroundColor:'#3dd9a4',yAxisID:'y'},
+    {label:'Tasa redención',data:m.map(r=>r.tasaRedencion?(r.tasaRedencion*100).toFixed(1):null),borderColor:'#5b8eff',borderDash:[4,3],fill:false,tension:0.4,pointRadius:5,pointBackgroundColor:'#5b8eff',yAxisID:'y2'}
+  ]},{...baseOpts,scales:{...baseOpts.scales,y:{...baseOpts.scales.y,ticks:{...baseOpts.scales.y.ticks,callback:v=>v+'%'}},y2:{position:'right',grid:{drawOnChartArea:false},ticks:{color:'#5b8eff',font:{family:'DM Mono',size:10},callback:v=>v+'%'}}}});
+}
+
+function buildPuntosChart(m, labels) {
+  mk('c-puntos','bar',{labels,datasets:[
+    {label:'Emitidos',data:m.map(r=>r.ptsEmitidos?Math.round(r.ptsEmitidos/1000):null),backgroundColor:'rgba(91,142,255,0.3)',borderColor:'#5b8eff',borderWidth:1},
+    {label:'Canjeados',data:m.map(r=>r.ptsCanjeados?Math.round(r.ptsCanjeados/1000):null),backgroundColor:'rgba(200,245,100,0.3)',borderColor:'#c8f564',borderWidth:1}
+  ]},{...baseOpts,scales:{...baseOpts.scales,y:{...baseOpts.scales.y,ticks:{...baseOpts.scales.y.ticks,callback:v=>v+'K pts'}}}});
+}
+
+function buildTicketChart(m, labels) {
+  mk('c-ticket','line',{labels,datasets:[
+    {label:'Cadena',data:m.map(r=>r.tpCadena),borderColor:'#4a4a5a',fill:false,tension:0.3,pointRadius:4,pointBackgroundColor:'#4a4a5a'},
+    {label:'Loyalty',data:m.map(r=>r.tpLoyalty),borderColor:'#ffc85a',backgroundColor:'rgba(255,200,90,0.06)',fill:true,tension:0.3,pointRadius:4,pointBackgroundColor:'#ffc85a'}
+  ]},{...baseOpts,scales:{...baseOpts.scales,y:{...baseOpts.scales.y,min:40,max:70,ticks:{...baseOpts.scales.y.ticks,callback:v=>'Q'+v}}}});
+}
+
+function buildVentaChart(m, labels) {
+  mk('c-venta','bar',{labels,datasets:[
+    {label:'Cadena',data:m.map(r=>r.ventaCadena?Math.round(r.ventaCadena/1000):null),backgroundColor:'rgba(74,74,90,0.5)',borderColor:'#4a4a5a',borderWidth:1},
+    {label:'Loyalty',data:m.map(r=>r.ventaLoyalty?Math.round(r.ventaLoyalty/1000):null),backgroundColor:'rgba(61,217,164,0.35)',borderColor:'#3dd9a4',borderWidth:1.5}
+  ]},{...baseOpts,scales:{...baseOpts.scales,y:{...baseOpts.scales.y,ticks:{...baseOpts.scales.y.ticks,callback:v=>'Q'+v.toLocaleString('es')+'K'}}}});
+}
+
+function buildPctChart(m, labels) {
+  mk('c-pct','line',{labels,datasets:[
+    {label:'% venta',data:m.map(r=>r.pctVentaLoyalty?+(r.pctVentaLoyalty*100).toFixed(1):null),borderColor:'#5b8eff',backgroundColor:'rgba(91,142,255,0.08)',fill:true,tension:0.4,pointRadius:5,pointBackgroundColor:'#5b8eff'},
+    {label:'% tx',data:m.map(r=>r.txCadena&&r.txLoyalty?+((r.txLoyalty/r.txCadena*100)).toFixed(1):null),borderColor:'#e05aff',borderDash:[4,3],fill:false,tension:0.4,pointRadius:5,pointBackgroundColor:'#e05aff'}
+  ]},{...baseOpts,scales:{...baseOpts.scales,y:{...baseOpts.scales.y,min:0,max:40,ticks:{...baseOpts.scales.y.ticks,callback:v=>v+'%'}}}});
+}
+
+function buildTxChart(m, labels) {
+  mk('c-tx','bar',{labels,datasets:[
+    {label:'Cadena',data:m.map(r=>r.txCadena),backgroundColor:'rgba(74,74,90,0.4)',borderColor:'#4a4a5a',borderWidth:1},
+    {label:'Loyalty',data:m.map(r=>r.txLoyalty),backgroundColor:'rgba(200,245,100,0.25)',borderColor:'#c8f564',borderWidth:1.5}
+  ]},{...baseOpts});
+}
+
+function buildProductBars() {
+  const div = document.getElementById('bars-productos');
+  div.innerHTML = '';
+  if (!D.productos || D.productos.length === 0) {
+    div.innerHTML = '<p style="color:var(--muted);font-family:var(--mono);font-size:11px;">No se encontraron datos de productos en el archivo.</p>';
+    return;
+  }
+  const maxT = Math.max(...D.productos.map(p=>p.total));
+  const colors = ['#c8f564','#5b8eff','#ffc85a','#3dd9a4','#e05aff','#ff6b6b','#ffc85a','#c8f564','#5b8eff','#3dd9a4','#e05aff','#8a8a99'];
+  const total = D.productos.reduce((a,p)=>a+p.total,0);
+  document.getElementById('badge-total-canjes').textContent = `${total.toLocaleString('es')} canjes totales`;
+  D.productos.forEach((p,i) => {
+    const pct = Math.round(p.total/maxT*100);
+    div.innerHTML += `<div class="bar-row"><div class="bar-meta"><span class="bar-name">${p.nombre}</span><span class="bar-num">${p.total.toLocaleString('es')}</span></div><div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${colors[i%colors.length]};"></div></div></div>`;
+  });
+}
+
+// ── FORECAST ──
+let fcCharts = {};
+function buildForecast(scenario) {
+  const m = D.meses;
+  const last = m[m.length-1];
+  // Calculate growth rate from data
+  const histRate = m.length > 1 ? Math.pow(last.baseTotal/m[0].baseTotal, 1/(m.length-1)) - 1 : 0.139;
+  const rates = {base: histRate, conservador: 0.08, optimista: 0.20};
+  const g = rates[scenario];
+  const tasa = last.tasaRedencion || 0.1189;
+  const futureMeses = ['Abr','May','Jun','Jul','Ago','Sep'];
+
+  let b = last.baseTotal, vl = last.ventaLoyalty || 6862600;
+  const bP=[],cP=[],coP=[],pctP=[];
+  for(let i=0;i<6;i++){
+    b=b*(1+g); vl=vl*(1+g*0.9);
+    const c=Math.round(b*tasa);
+    bP.push(Math.round(b)); cP.push(c); coP.push(Math.round(c*COSTO_POR_CANJE));
+    pctP.push(parseFloat(((last.pctVentaLoyalty||0.281)*100+(i+1)*1.5).toFixed(1)));
+  }
+
+  const badges = {base:'Escenario base — tasa histórica', conservador:'Escenario conservador (8%)', optimista:'Escenario optimista (20%)'};
+  document.getElementById('scenario-badge').textContent = badges[scenario];
+
+  const kDiv = document.getElementById('forecast-kpis');
+  kDiv.innerHTML = `
+    <div class="f-kpi"><div class="f-kpi-period">3 meses (Junio)</div><div class="f-kpi-label">Base proyectada</div><div class="f-kpi-value">${bP[2].toLocaleString('es')}</div></div>
+    <div class="f-kpi"><div class="f-kpi-period">3 meses (Junio)</div><div class="f-kpi-label">Canjes / mes</div><div class="f-kpi-value">${cP[2].toLocaleString('es')}</div></div>
+    <div class="f-kpi"><div class="f-kpi-period">3 meses (Junio)</div><div class="f-kpi-label">Costo estimado</div><div class="f-kpi-value">Q${Math.round(coP[2]/1000)}K</div></div>
+    <div class="f-kpi"><div class="f-kpi-period">6 meses (Sep)</div><div class="f-kpi-label">Base proyectada</div><div class="f-kpi-value">${bP[5].toLocaleString('es')}</div></div>
+    <div class="f-kpi"><div class="f-kpi-period">6 meses (Sep)</div><div class="f-kpi-label">Canjes / mes</div><div class="f-kpi-value">${cP[5].toLocaleString('es')}</div></div>
+    <div class="f-kpi"><div class="f-kpi-period">6 meses (Sep)</div><div class="f-kpi-label">Costo estimado</div><div class="f-kpi-value">Q${Math.round(coP[5]/1000)}K</div></div>
+  `;
+
+  const labels = D.meses.map(r=>r.mes);
+  const allL = [...labels.map(l=>l+" '25/26"), ...futureMeses.map(l=>l+" '26")];
+
+  mk('c-forecast','bar',{labels:allL,datasets:[
+    {label:'Base real',data:[...m.map(r=>r.baseTotal),...Array(6).fill(null)],backgroundColor:'rgba(200,245,100,0.15)',borderColor:'#c8f564',borderWidth:1.5},
+    {label:'Base proyectada',data:[...Array(m.length).fill(null),...bP],backgroundColor:'rgba(200,245,100,0.08)',borderColor:'rgba(200,245,100,0.5)',borderWidth:1.5,borderDash:[4,3]},
+    {label:'Canjes real',data:[...m.map(r=>r.canjes),...Array(6).fill(null)],type:'line',borderColor:'#ffc85a',pointRadius:4,pointBackgroundColor:'#ffc85a',fill:false,yAxisID:'y2',tension:0.3},
+    {label:'Canjes proyect.',data:[...Array(m.length).fill(null),...cP],type:'line',borderColor:'rgba(255,200,90,0.7)',borderDash:[4,3],pointRadius:4,pointBackgroundColor:'rgba(255,200,90,0.7)',fill:false,yAxisID:'y2',tension:0.3}
+  ]},{...baseOpts,scales:{...baseOpts.scales,x:{...baseOpts.scales.x,ticks:{...baseOpts.scales.x.ticks,maxRotation:45,autoSkip:false}},y2:{position:'right',grid:{drawOnChartArea:false},ticks:{color:'#ffc85a',font:{family:'DM Mono',size:10},callback:v=>v.toLocaleString('es')}}}});
+
+  const pctReal = m.map(r=>+(r.pctVentaLoyalty*100).toFixed(1));
+  mk('c-forecast-pct','line',{labels:allL,datasets:[
+    {label:'% real',data:[...pctReal,...Array(6).fill(null)],borderColor:'#3dd9a4',backgroundColor:'rgba(61,217,164,0.08)',fill:true,tension:0.4,pointRadius:4,pointBackgroundColor:'#3dd9a4'},
+    {label:'% proyect.',data:[...Array(m.length).fill(null),...pctP],borderColor:'rgba(61,217,164,0.6)',borderDash:[5,4],fill:false,tension:0.4,pointRadius:4,pointStyle:'rect',pointBackgroundColor:'rgba(61,217,164,0.6)'}
+  ]},{...baseOpts,scales:{...baseOpts.scales,x:{...baseOpts.scales.x,ticks:{...baseOpts.scales.x.ticks,maxRotation:45,autoSkip:false}},y:{...baseOpts.scales.y,min:0,max:55,ticks:{...baseOpts.scales.y.ticks,callback:v=>v+'%'}}}});
+
+  mk('c-forecast-costo','bar',{labels:allL,datasets:[
+    {label:'Costo estimado',data:[...Array(m.length).fill(null),...coP.map(v=>Math.round(v/1000))],backgroundColor:'rgba(91,142,255,0.3)',borderColor:'#5b8eff',borderWidth:1}
+  ]},{...baseOpts,scales:{...baseOpts.scales,x:{...baseOpts.scales.x,ticks:{...baseOpts.scales.x.ticks,maxRotation:45,autoSkip:false}},y:{...baseOpts.scales.y,ticks:{...baseOpts.scales.y.ticks,callback:v=>'Q'+v+'K'}}}});
+}
+
+function buildInsights(m) {
+  const last = m[m.length-1];
+  const first = m[0];
+  const crecCanjes = last.canjes && first.canjes ? (last.canjes/first.canjes).toFixed(2) : '—';
+  const crecBase = last.baseTotal && first.baseTotal ? (last.baseTotal/first.baseTotal).toFixed(2) : '—';
+  const pctVenta = last.pctVentaLoyalty ? (last.pctVentaLoyalty*100).toFixed(1) : '—';
+  const pctActivos = last.pctActivos ? (last.pctActivos*100).toFixed(1) : '—';
+  const roi = last.ventaLoyalty && last.costoCanjes ? Math.round(last.ventaLoyalty/last.costoCanjes) : 83;
+  const burnLast = last.burnEarn ? last.burnEarn.toFixed(2) : '—';
+  const burnFirst = first.burnEarn ? first.burnEarn.toFixed(2) : '—';
+  const saldo = last.saldoWallets ? `Q${(last.saldoWallets/1000000).toFixed(1)}M` : '—';
+  const tpDiff = last.tpLoyalty && last.tpCadena ? (((last.tpLoyalty-last.tpCadena)/last.tpCadena)*100).toFixed(1) : '—';
+  const costoPct = last.ventaLoyalty && last.costoCanjes ? (last.costoCanjes/last.ventaLoyalty*100).toFixed(1) : '1.2';
+
+  const insights = [
+    {c:'i-green',icon:'📈',title:'Crecimiento explosivo de canjes',body:`Los canjes crecieron ${crecCanjes}x desde ${first.mes}, muy por encima del ${crecBase}x de crecimiento en base total. Señal de alta adopción del programa.`,metric:`${crecCanjes}x canjes`},
+    {c:'i-teal',icon:'🏪',title:'Penetración loyalty acelerada',body:`Loyalty pasó de representar ${(first.pctVentaLoyalty*100).toFixed(1)}% al ${pctVenta}% de la venta cadena en ${m.length} meses. Crecimiento sostenido y consistente.`,metric:`${pctVenta}% de venta`},
+    {c:'i-yellow',icon:'⚠️',title:'% activos en declive sistemático',body:`La base activa bajó de ${(first.pctActivos*100).toFixed(1)}% a ${pctActivos}%. La base crece más rápido que la activación. Requiere estrategia de onboarding.`,metric:`${pctActivos}% activos`},
+    {c:'i-green',icon:'🔥',title:'Burn-to-earn en alza significativa',body:`El ratio pasó de ${burnFirst} en ${first.mes} a ${burnLast} en ${last.mes}. Los miembros están canjeando activamente. El programa genera valor real.`,metric:`${burnLast} ratio`},
+    {c:'i-blue',icon:'💰',title:'Saldo en wallets: riesgo manejable',body:`Hay ${saldo} en puntos pendientes de canje. Con una tasa de redención del ${last.tasaRedencion?(last.tasaRedencion*100).toFixed(1):'—'}% mensual, el pasivo es controlable.`,metric:`${saldo} pendiente`},
+    {c:'i-pink',icon:'🎯',title:'Ticket promedio loyalty: oportunidad',body:`El ticket loyalty (Q${last.tpLoyalty||'—'}) es ${Math.abs(tpDiff)}% ${tpDiff<0?'inferior':'superior'} al de cadena (Q${last.tpCadena||'—'}). Oportunidad de upselling con puntos.`,metric:`${tpDiff}% vs cadena`},
+    {c:'i-green',icon:'✅',title:'ROI extraordinario del programa',body:`El programa cuesta ${costoPct}% de la venta loyalty. Por cada Q1 invertido en premios, el programa gestiona Q${roi} de venta. Eficiencia excepcional.`,metric:`ROI: ${roi}x`},
+    {c:'i-red',icon:'📦',title:'Revisar mezcla de recompensas',body:`Analizar los productos con mayor aceleración de canje en el último mes versus los que decrecen. Ajustar la disponibilidad de recompensas según demanda real.`,metric:`Ver pestaña Productos`},
+  ];
+
+  document.getElementById('insights-container').innerHTML = insights.map(i =>
+    `<div class="insight ${i.c}"><div class="insight-icon">${i.icon}</div><div class="insight-title">${i.title}</div><div class="insight-body">${i.body}</div><div class="insight-metric">${i.metric}</div></div>`
+  ).join('');
+}
+
+// ── EVENTS ──
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(btn.dataset.panel).classList.add('active');
+    if (btn.dataset.panel === 'p-forecast') buildForecast('base');
+  });
+});
+
+document.querySelectorAll('.scenario-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.scenario-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    buildForecast(btn.dataset.scenario);
+  });
+});
+</script>
+</body>
+</html>
